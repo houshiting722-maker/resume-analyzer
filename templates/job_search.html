@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block title %}联网找岗{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/job-search.css') }}">
+{% endblock %}
+{% block content %}
+<div class="job-search" id="jobSearch">
+  <!-- 顶部统一风格 Hero Banner -->
+  <header class="hero-strip mb-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+    <div>
+      <h4 class="fw-bold mb-1">联网找岗 · 公开职位技能匹配</h4>
+      <p class="mb-0 opacity-75 small">仅用简历技能关键词检索公开招聘详情页，自动核验 JD 原文并计算技能重合率，支持一键转入 DeepSeek 深度分析。</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <span class="hero-tag">仅发技能词 · 保护隐私</span>
+      <span class="hero-tag">JD 原文可溯源核验</span>
+      <span class="hero-tag">一键转深度匹配</span>
+    </div>
+  </header>
+
+  <div class="job-search-layout">
+    <!-- 左侧：搜索条件表单 -->
+    <form method="post" enctype="multipart/form-data" class="app-card job-search-form" id="jobSearchForm" aria-labelledby="jobSearchFormTitle">
+      <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+        <h2 id="jobSearchFormTitle" class="mb-0">搜索条件</h2>
+        {% if search_enabled %}
+          <span class="badge bg-success-subtle text-success rounded-pill">Exa 联网就绪</span>
+        {% else %}
+          <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill">未配置 EXA_API_KEY</span>
+        {% endif %}
+      </div>
+
+      {% if record %}
+        <div class="job-search-resume">
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="small fw-semibold text-primary">已关联历史简历</span>
+            <a href="{{ url_for('web.job_search_page') }}" class="small text-decoration-none">换一份简历</a>
+          </div>
+          <strong class="text-dark">{{ record.resume.filename }}</strong>
+          {% if record_skills %}
+            <div class="mt-2 pt-2 border-top">
+              <div class="text-muted mb-1" style="font-size: 0.74rem;">将使用以下 {{ record_skills | length }} 项提取技能检索：</div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for sk in record_skills[:10] %}
+                  <span class="skill-chip neutral">{{ sk }}</span>
+                {% endfor %}
+                {% if record_skills | length > 10 %}
+                  <span class="skill-chip neutral">+{{ record_skills | length - 10 }}</span>
+                {% endif %}
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      {% else %}
+        <fieldset class="job-search-inputs">
+          <legend>简历来源</legend>
+          <div class="job-search-modes" id="jobSearchModes" hidden>
+            <label><input type="radio" name="job_search_input_mode" value="upload" checked><span>上传文件</span></label>
+            <label><input type="radio" name="job_search_input_mode" value="text"><span>粘贴文本</span></label>
+          </div>
+          <div id="jobSearchUpload" class="job-search-upload">
+            <label for="jobSearchFile" class="form-label mb-1">选择或拖拽简历文件</label>
+            <input type="file" class="form-control form-control-sm" name="resume_file" id="jobSearchFile" accept=".pdf,.docx,.txt" aria-describedby="jobSearchFileHelp">
+            <small id="jobSearchFileHelp">支持 PDF、DOCX、TXT（仅在本地提取技能词，不上传原文）</small>
+          </div>
+          <div id="jobSearchPaste" class="job-search-paste">
+            <label for="jobSearchText" class="form-label">粘贴简历文本</label>
+            <textarea class="form-control" name="resume_text" id="jobSearchText" rows="5" placeholder="粘贴您的专业技能、项目或实习经历（至少 20 字）..."></textarea>
+          </div>
+        </fieldset>
+      {% endif %}
+
+      <div class="job-search-fields">
+        <div>
+          <label for="jobSearchRole" class="form-label">岗位方向 <small>选填</small></label>
+          <input type="text" class="form-control" name="role" id="jobSearchRole" value="{{ role }}" maxlength="60" placeholder="例如 Python 后端实习">
+          <div class="quick-pills mt-2" aria-label="快捷岗位方向">
+            <button type="button" class="quick-pill" data-fill-role="大模型应用开发">大模型应用</button>
+            <button type="button" class="quick-pill" data-fill-role="Python 后端实习">Python 后端</button>
+            <button type="button" class="quick-pill" data-fill-role="AI 算法实习生">AI 算法</button>
+            <button type="button" class="quick-pill" data-fill-role="数据分析实习生">数据分析</button>
+          </div>
+        </div>
+        <div>
+          <label for="jobSearchCity" class="form-label">期望城市 <small>选填</small></label>
+          <input type="text" class="form-control" name="city" id="jobSearchCity" value="{{ city }}" maxlength="32" placeholder="例如 广州">
+          <div class="quick-pills mt-2" aria-label="快捷城市">
+            <button type="button" class="quick-pill" data-fill-city="广州">广州</button>
+            <button type="button" class="quick-pill" data-fill-city="深圳">深圳</button>
+            <button type="button" class="quick-pill" data-fill-city="北京">北京</button>
+            <button type="button" class="quick-pill" data-fill-city="上海">上海</button>
+            <button type="button" class="quick-pill" data-fill-city="杭州">杭州</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn btn-brand job-search-submit" type="submit" {% if not search_enabled %}disabled{% endif %}>
+        <span class="job-search-spinner" aria-hidden="true" hidden></span>
+        <span id="jobSearchSubmitText">搜索公开岗位</span>
+      </button>
+
+      <!-- 一键带词跳转 BOSS 直聘联动区（无需 EXA Key，100% 合规外链） -->
+      <div class="boss-link-box mt-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="small fw-bold text-dark">BOSS 直聘实时直达</span>
+          <span class="badge bg-info-subtle text-info-emphasis rounded-pill" style="font-size: 0.7rem;">免爬虫 · 合规外链</span>
+        </div>
+        <div class="text-muted mb-2" style="font-size: 0.75rem;">
+          当前带入词：<code id="bossQueryPreview">{{ boss_query }}</code>
+        </div>
+        <a id="bossZhipinBtn"
+           class="btn btn-boss w-100"
+           href="{{ boss_url }}"
+           data-skills="{{ (skills or record_skills) | join(',') }}"
+           target="_blank"
+           rel="noopener noreferrer">
+          带关键词去 BOSS 直聘看实时岗位 ↗
+        </a>
+        <div class="text-muted mt-1" style="font-size: 0.72rem;">
+          看到心仪职位后，复制 JD 回 <a href="{{ url_for('web.index') }}">智能分析</a> 即可做匹配评分与面试押题。
+        </div>
+      </div>
+
+      <div class="job-search-privacy">
+        <strong>隐私保护：</strong>联网搜索仅发送提取出的技能关键词与岗位/城市，绝不外发简历原文与个人联系方式。
+      </div>
+      {% if not search_enabled %}
+        <div class="job-search-config">
+          联网搜索尚未启用。请在 <code>.env</code> 中配置 <code>EXA_API_KEY</code> 后重启服务；也可先前往 <a href="{{ url_for('web.jobs_page') }}">岗位模板库</a> 或 <a href="{{ url_for('web.index') }}">智能分析</a>。
+        </div>
+      {% endif %}
+    </form>
+
+    <!-- 右侧：搜索结果区 -->
+    <div class="job-search-output">
+      <p id="jobSearchStatus" class="job-search-status" role="status"></p>
+      <section id="jobSearchResults" tabindex="-1" aria-labelledby="jobSearchResultsTitle">
+        <header class="job-search-results-header">
+          <div>
+            <h2 id="jobSearchResultsTitle">岗位结果{% if jobs is not none %} <span id="jobSearchCount">{{ jobs | length }}</span>{% endif %}</h2>
+            {% if jobs %}<p>已自动过滤无 JD 原文的页面，默认按 JD 技能重合率降序排列</p>{% endif %}
+          </div>
+          {% if jobs and jobs | length > 1 %}
+            <div class="job-search-toolbar">
+              <input type="search" id="jobSearchFilter" class="form-control form-control-sm" placeholder="筛选公司、岗位、城市或技能" aria-label="筛选公司、岗位、城市或技能" hidden>
+              <select id="jobSearchSort" class="form-select form-select-sm" aria-label="结果排序方式" hidden>
+                <option value="score">按重合率排序</option>
+                <option value="matched">按命中技能数</option>
+              </select>
+            </div>
+          {% endif %}
+        </header>
+
+        {% if jobs is none %}
+          <div class="app-card job-search-empty">
+            <div class="job-search-symbol" aria-hidden="true"></div>
+            <h3>准备好简历，开始发现匹配岗位</h3>
+            <p>{% if record %}可调整岗位方向或期望城市，点击左侧「搜索公开岗位」检索真实招聘 JD。{% else %}上传简历或粘贴文本，系统将提取技能并检索公开招聘详情页。{% endif %}</p>
+            <div class="row g-2 mt-4 w-100 text-start" style="max-width: 560px;">
+              <div class="col-md-4">
+                <div class="p-2.5 bg-light rounded-3 border h-100 small">
+                  <div class="fw-bold text-primary mb-1">1. 技能词检索</div>
+                  <div class="text-muted" style="font-size: 0.76rem;">本地解析简历提取技能，不外泄隐私。</div>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="p-2.5 bg-light rounded-3 border h-100 small">
+                  <div class="fw-bold text-success mb-1">2. 原文可核验</div>
+                  <div class="text-muted" style="font-size: 0.76rem;">自动校验 JD 来自招聘原页，拒绝编造。</div>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="p-2.5 bg-light rounded-3 border h-100 small">
+                  <div class="fw-bold text-info-emphasis mb-1">3. 深度匹配闭环</div>
+                  <div class="text-muted" style="font-size: 0.76rem;">一键带入首页做 DeepSeek 五维诊断。</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        {% elif not jobs %}
+          <div class="app-card job-search-empty">
+            <div class="job-search-symbol" aria-hidden="true"></div>
+            <h3>未找到可核验 JD 原文的岗位</h3>
+            <p>可缩短岗位关键词、放宽城市限制，或换一组常见技术方向后重新搜索。</p>
+          </div>
+        {% else %}
+          {% if skills %}
+            <div class="job-search-profile">
+              <span class="fw-semibold text-primary">本次提取的简历技能（{{ skills | length }}）：</span>
+              <ul class="job-search-tags" aria-label="本次简历提取的技能">
+                {% for skill in skills %}<li>{{ skill }}</li>{% endfor %}
+              </ul>
+            </div>
+          {% endif %}
+          <div class="job-search-list" id="jobSearchList">
+            {% for job in jobs %}
+              {% set score_tier = 'high' if (job.score is not none and job.score >= 75) else ('mid' if (job.score is not none and job.score >= 45) else 'low') %}
+              <article class="app-card job-search-card fade-in-up"
+                       data-score="{{ job.score if job.score is not none else -1 }}"
+                       data-matched-count="{{ job.matched | length }}">
+                <header class="job-search-card-header">
+                  <div class="job-search-card-name">
+                    <h3>{{ job.title }}</h3>
+                    <p>{{ job.company }}{% if job.location %}<span aria-hidden="true"> · </span>{{ job.location }}{% endif %}</p>
+                  </div>
+                  <div class="job-search-score score-{{ score_tier }}">
+                    {% if job.score is none %}
+                      <span>未识别到岗位技能</span>
+                    {% elif not skills %}
+                      <span>未识别到简历技能</span>
+                    {% else %}
+                      <strong>{{ '%g' | format(job.score) }}%</strong><span>JD 技能重合</span>
+                    {% endif %}
+                  </div>
+                </header>
+
+                {% if skills and (job.matched or job.missing) %}
+                  <dl class="job-search-card-skills">
+                    {% if job.matched %}
+                      <div>
+                        <dt class="text-success fw-semibold">已匹配</dt>
+                        <dd><ul class="job-search-tags job-search-tags-matched">{% for skill in job.matched %}<li>✓ {{ skill }}</li>{% endfor %}</ul></dd>
+                      </div>
+                    {% endif %}
+                    {% if job.missing %}
+                      <div>
+                        <dt class="text-danger fw-semibold">简历未体现</dt>
+                        <dd><ul class="job-search-tags job-search-tags-missing">{% for skill in job.missing %}<li>+ {{ skill }}</li>{% endfor %}</ul></dd>
+                      </div>
+                    {% endif %}
+                  </dl>
+                {% endif %}
+
+                <footer class="job-search-card-footer">
+                  <details class="job-search-jd">
+                    <summary>JD 原文摘录</summary>
+                    <div>{{ job.jd }}</div>
+                  </details>
+                  <div class="job-search-actions">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 js-analyze-job"
+                            data-title="{{ job.title }}"
+                            data-company="{{ job.company }}"
+                            data-jd="{{ job.jd }}">
+                      去深度匹配
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 js-save-job"
+                            data-title="{{ job.title }}"
+                            data-company="{{ job.company }}"
+                            data-jd="{{ job.jd }}"
+                            data-skills="{{ (job.skills if job.skills is defined else (job.matched + job.missing)) | join(',') }}">
+                      存为模板
+                    </button>
+                    <a class="job-search-source-link" href="{{ job.url }}" target="_blank" rel="noopener noreferrer">查看招聘原页 <span aria-hidden="true">↗</span></a>
+                  </div>
+                </footer>
+              </article>
+            {% endfor %}
+          </div>
+          <p id="jobSearchFilterEmpty" class="app-card job-search-filter-empty" hidden>当前结果中没有符合筛选词的岗位。</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/job-search.js') }}" defer></script>
+{% endblock %}

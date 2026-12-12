@@ -1,0 +1,355 @@
+{% extends "base.html" %}
+{% block title %}简历上传与智能分析{% endblock %}
+
+{% block content %}
+<!-- 顶部轻量 Hero Banner -->
+<div class="hero-strip mb-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+  <div>
+    <h4 class="fw-bold mb-1">基于大语言模型的智能简历分析与人岗匹配工作台</h4>
+    <p class="mb-0 opacity-75 small">上传 PDF / Word 简历，结合目标岗位 JD 自动完成结构化抽取、隐私脱敏、硬技能匹配与 STAR 改写建议。</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <span class="hero-tag">PDF / Word 表格解析</span>
+    <span class="hero-tag">PII 隐私自动脱敏</span>
+    <span class="hero-tag">DeepSeek 两阶段推理</span>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- 左侧：上传与目标岗位配置 -->
+  <div class="col-lg-5">
+    <div class="app-card">
+      <div class="app-card-header d-flex justify-content-between align-items-center">
+        <span class="fw-bold text-dark">1. 上传简历与配置岗位</span>
+        <span class="badge bg-primary-subtle text-primary rounded-pill">支持最大 5MB</span>
+      </div>
+      <div class="p-3 p-md-4">
+        <form id="analyzeForm" enctype="multipart/form-data">
+          <!-- 拖拽文件上传区 -->
+          <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">个人简历文件（PDF / DOCX / TXT）</label>
+            <div class="upload-dropzone" id="uploadDropzone">
+              <input type="file" id="resumeFile" name="resume_file" accept=".pdf,.docx,.txt">
+              <div id="dropzonePrompt">
+                <div class="text-primary mb-2">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                </div>
+                <div class="fw-semibold small text-dark">点击选择文件，或将简历拖拽至此区域</div>
+                <div class="text-muted mt-1" style="font-size: 0.76rem;">支持标准 PDF、Word (.docx) 及纯文本 (.txt)</div>
+              </div>
+              <div id="dropzoneFileInfo" class="d-none">
+                <div class="text-success mb-1">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                    <polyline points="22 4 12 14.01 9 11.01"/>
+                  </svg>
+                </div>
+                <div class="fw-bold small text-success" id="selectedFileName"></div>
+                <div class="text-muted mt-1" style="font-size: 0.75rem;" id="selectedFileMeta"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <a class="small text-decoration-none fw-medium" data-bs-toggle="collapse" href="#pasteResumeBox" role="button">
+              + 或展开直接粘贴简历纯文本
+            </a>
+            <div class="collapse mt-2" id="pasteResumeBox">
+              <textarea class="form-control form-control-sm" id="resumeText" name="resume_text" rows="4"
+                        placeholder="粘贴简历文本内容（至少 20 字）..."></textarea>
+            </div>
+          </div>
+
+          <!-- 岗位选择 -->
+          <div class="mb-3">
+            <label for="jobSelect" class="form-label small fw-semibold text-secondary">快速选择预设岗位模板</label>
+            <select class="form-select" id="jobSelect" name="job_id">
+              <option value="">-- 自定义输入岗位要求 --</option>
+              {% for job in jobs %}
+                <option value="{{ job.id }}"
+                        data-title="{{ job.title }}"
+                        data-jd="{{ job.jd_text }}">
+                  [{{ job.category }}] {{ job.title }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <label for="jobTitle" class="form-label small fw-semibold text-secondary">目标岗位名称</label>
+            <input type="text" class="form-control" id="jobTitle" name="job_title"
+                   placeholder="例如：大模型应用开发实习生" required>
+          </div>
+
+          <div class="mb-3">
+            <label for="jdText" class="form-label small fw-semibold text-secondary">岗位职责与任职要求（JD）</label>
+            <textarea class="form-control" id="jdText" name="jd_text" rows="5"
+                      placeholder="粘贴目标岗位的职责描述与技能要求..." required></textarea>
+          </div>
+
+          <!-- 隐私脱敏与 Prompt 策略 -->
+          <div class="p-3 rounded-3 border bg-light mb-3">
+            <div class="row g-2 align-items-center">
+              <div class="col-7">
+                <div class="form-check form-switch mb-0">
+                  <input class="form-check-input" type="checkbox" id="privacyMask" name="privacy_mask" checked>
+                  <label class="form-check-label small fw-semibold text-dark" for="privacyMask">
+                    隐私信息自动脱敏
+                  </label>
+                </div>
+                <div class="text-muted" style="font-size: 0.74rem;">遮蔽手机号、邮箱、身份证与住址</div>
+              </div>
+              <div class="col-5">
+                <label for="promptStrategy" class="form-label mb-1 fw-semibold text-secondary" style="font-size: 0.74rem;">Prompt 策略</label>
+                <select class="form-select form-select-sm" id="promptStrategy" name="prompt_strategy">
+                  <option value="optimized" selected>Optimized（优化版）</option>
+                  <option value="baseline">Baseline（基础版）</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div id="formError" class="alert alert-danger d-none py-2 small rounded-3"></div>
+
+          <button type="submit" id="submitBtn" class="btn btn-brand w-100 py-2.5">
+            开始智能解析与岗位匹配
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 最近分析记录 -->
+    {% if recent_records %}
+    <div class="app-card mt-4">
+      <div class="app-card-header d-flex justify-content-between align-items-center py-2.5">
+        <span class="fw-semibold small text-dark">最近分析记录</span>
+        <a href="{{ url_for('web.history') }}" class="small text-decoration-none fw-medium">全部记录 &rarr;</a>
+      </div>
+      <div class="list-group list-group-flush rounded-bottom-4">
+        {% for rec in recent_records %}
+        <a href="{{ url_for('web.record_detail', record_id=rec.id) }}"
+           class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2.5 px-3 border-0 border-bottom">
+          <div class="text-truncate me-2">
+            <div class="fw-semibold small text-dark text-truncate">{{ rec.job_title }}</div>
+            <div class="text-muted" style="font-size: 0.75rem;">
+              {{ rec.resume.filename if rec.resume else '' }} · {{ rec.created_at.strftime('%m-%d %H:%M') }}
+            </div>
+          </div>
+          <span class="badge rounded-pill {% if rec.total_score >= 80 %}bg-success{% elif rec.total_score >= 65 %}bg-primary{% else %}bg-warning text-dark{% endif %}">
+            {{ rec.total_score }} 分
+          </span>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- 右侧：分析结果可视化面板 -->
+  <div class="col-lg-7">
+    <!-- 初始引导卡片 -->
+    <div id="emptyState" class="app-card p-4 p-md-5 text-center">
+      <div class="mx-auto mb-3 d-inline-flex align-items-center justify-content-center rounded-4"
+           style="width: 64px; height: 64px; background: var(--brand-gradient-soft); color: var(--brand-primary);">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          <path d="M11 8v6"/><path d="M8 11h6"/>
+        </svg>
+      </div>
+      <h4 class="fw-bold text-dark mb-2">等待上传简历与目标岗位</h4>
+      <p class="text-muted small mb-4 px-md-4">
+        系统将自动串联<strong>文档解析清洗</strong>、<strong>敏感信息脱敏</strong>、<strong>规则硬技能匹配</strong>与
+        <strong>DeepSeek 两阶段结构化评估</strong>，为你呈现直观的五维能力诊断与 STAR 优化建议。
+      </p>
+      <div class="row g-3 text-start">
+        <div class="col-md-4">
+          <div class="feature-tile">
+            <div class="feature-icon bg-primary-subtle text-primary">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            </div>
+            <div class="fw-bold small mb-1">结构化信息抽取</div>
+            <div class="text-muted" style="font-size: 0.78rem;">精准解析教育背景、专业技能与项目经历，Pydantic 强校验确保稳定输出。</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="feature-tile">
+            <div class="feature-icon bg-success-subtle text-success">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div class="fw-bold small mb-1">隐私脱敏护航</div>
+            <div class="text-muted" style="font-size: 0.78rem;">调用外部大模型前自动遮蔽手机、邮箱、身份证与住址，保护个人数据安全。</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="feature-tile">
+            <div class="feature-icon bg-info-subtle text-info-emphasis">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </div>
+            <div class="fw-bold small mb-1">人岗五维诊断</div>
+            <div class="text-muted" style="font-size: 0.78rem;">融合规则技能重合率与大模型语义评估，输出雷达图与分优先级改写建议。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 分阶段 SSE 流式进度与“先出先看”渐进式预览 -->
+    <div id="loadingState" class="d-none">
+      <div class="app-card p-4 mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
+            <h6 class="fw-bold mb-0 text-dark">AI 正在分阶段流式分析您的简历</h6>
+          </div>
+          <span id="streamProgressPct" class="badge bg-primary-subtle text-primary rounded-pill fw-bold">10%</span>
+        </div>
+
+        <div class="progress stream-progress-track mb-2" role="progressbar" aria-label="简历分析进度" aria-valuemin="0" aria-valuemax="100">
+          <div id="streamProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width: 10%;"></div>
+        </div>
+        <div id="streamStageMsg" class="small text-primary fw-medium mb-3">正在上传简历并执行前置解析与脱敏...</div>
+
+        <div class="row g-2">
+          <div class="col-6">
+            <div class="loading-step" data-step="1"><span class="badge bg-primary rounded-pill">1</span> 解析清洗与 PII 脱敏</div>
+          </div>
+          <div class="col-6">
+            <div class="loading-step" data-step="2"><span class="badge bg-primary rounded-pill">2</span> 规则硬技能初筛</div>
+          </div>
+          <div class="col-6">
+            <div class="loading-step" data-step="3"><span class="badge bg-primary rounded-pill">3</span> Stage 1 结构化抽取</div>
+          </div>
+          <div class="col-6">
+            <div class="loading-step" data-step="4"><span class="badge bg-primary rounded-pill">4</span> Stage 2 五维匹配评估</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 先出先看 1：隐私脱敏与规则硬技能预览 -->
+      <div id="streamRulePreview" class="app-card p-3 p-md-4 mb-3 d-none fade-in-up">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom">
+          <span class="fw-bold small text-dark">阶段 1 已就绪 · 脱敏统计与硬技能初筛</span>
+          <span id="streamPrivacyBadge" class="status-pill online"></span>
+        </div>
+        <div class="small text-secondary mb-2">
+          规则硬技能重合率：<strong class="text-primary" id="streamRuleRate">--</strong>
+        </div>
+        <div class="row g-2">
+          <div class="col-md-6">
+            <div class="p-2.5 bg-light rounded-3 border h-100">
+              <div class="fw-semibold text-success mb-1" style="font-size: 0.76rem;">已命中岗位硬技能</div>
+              <div id="streamMatchedSkills" class="d-flex flex-wrap gap-1"></div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="p-2.5 bg-light rounded-3 border h-100">
+              <div class="fw-semibold text-danger mb-1" style="font-size: 0.76rem;">未命中岗位硬技能</div>
+              <div id="streamMissingSkills" class="d-flex flex-wrap gap-1"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 先出先看 2：Stage 1 结构化简历预览 -->
+      <div id="streamParsedPreview" class="app-card p-3 p-md-4 d-none fade-in-up">
+        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+          <span class="fw-bold small text-dark">阶段 2 已就绪 · 结构化简历提取预览</span>
+          <span class="badge bg-info-subtle text-info-emphasis rounded-pill">Stage 2 评分计算中...</span>
+        </div>
+        <div id="streamParsedContent"></div>
+      </div>
+    </div>
+
+    <!-- 动态分析结果面板 -->
+    <div id="resultPanel" class="d-none fade-in-up">
+      <div class="app-card mb-4">
+        <div class="app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <h5 class="mb-0 fw-bold text-dark" id="resJobTitle">分析结果</h5>
+            <div class="text-muted mt-1" style="font-size: 0.78rem;" id="resMetaInfo"></div>
+          </div>
+          <div class="d-flex gap-2">
+            <a id="resDetailLink" href="#" class="btn btn-sm btn-outline-primary rounded-pill px-3">完整详情</a>
+            <a id="resJobSearchLink" href="{{ url_for('web.job_search_page') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3">用这份简历找岗</a>
+            <a id="resExportLink" href="#" class="btn btn-sm btn-success rounded-pill px-3">导出 Markdown</a>
+          </div>
+        </div>
+        <div class="p-3 p-md-4">
+          <!-- 核心得分环 + 五维雷达图 -->
+          <div class="row align-items-center g-3 mb-4">
+            <div class="col-md-5 text-center border-end-md">
+              <div class="score-ring-wrap mb-2">
+                <svg class="score-ring-svg" viewBox="0 0 148 148">
+                  <circle class="score-ring-bg" cx="74" cy="74" r="60"></circle>
+                  <circle class="score-ring-progress" id="resScoreCircle" cx="74" cy="74" r="60"
+                          stroke-dasharray="377" stroke-dashoffset="377"></circle>
+                </svg>
+                <div class="score-ring-center">
+                  <div class="score-ring-value" id="resTotalScore">--</div>
+                  <div class="score-ring-label">综合匹配得分</div>
+                </div>
+              </div>
+              <div class="small text-secondary mb-2">规则硬技能重合率：<strong class="text-dark" id="resRuleRate">--%</strong></div>
+              <div id="resPrivacyBadge" class="status-pill online"></div>
+            </div>
+            <div class="col-md-7">
+              <div id="radarChart" style="width: 100%; height: 295px;"></div>
+            </div>
+          </div>
+
+          <!-- 总体结论 -->
+          <div class="p-3 rounded-3 mb-4 small" style="background: var(--brand-gradient-soft); border: 1px solid #dbeafe; color: #1e3a8a;">
+            <strong class="d-block mb-1">综合诊断结论</strong>
+            <span id="resSummary"></span>
+          </div>
+
+          <!-- 技能匹配 -->
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <div class="p-3 bg-light rounded-3 border h-100">
+                <div class="fw-bold small text-success mb-2">已命中岗位技能</div>
+                <div id="resMatchedSkills" class="d-flex flex-wrap gap-1"></div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="p-3 bg-light rounded-3 border h-100">
+                <div class="fw-bold small text-danger mb-2">缺失 / 建议补充技能</div>
+                <div id="resMissingSkills" class="d-flex flex-wrap gap-1"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 优势与短板 -->
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <div class="insight-box strength">
+                <h6 class="fw-bold text-success small mb-2">核心竞争优势</h6>
+                <ul id="resStrengths" class="small ps-3 mb-0 text-dark"></ul>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="insight-box weakness">
+                <h6 class="fw-bold text-warning-emphasis small mb-2">主要短板与风险</h6>
+                <ul id="resWeaknesses" class="small ps-3 mb-0 text-dark"></ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- 优化建议 -->
+          <h6 class="fw-bold text-dark mb-2">分优先级优化建议（STAR 导向）</h6>
+          <div id="resSuggestions" class="vstack gap-2 mb-4"></div>
+
+          <!-- 提取的结构化简历 -->
+          <div class="pt-3 border-top">
+            <h6 class="fw-bold text-dark mb-3">结构化提取的关键简历信息</h6>
+            <div id="resParsedResume"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

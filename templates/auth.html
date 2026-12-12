@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}登录与注册{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-3">
+  <div class="col-md-5 col-lg-4">
+    <div class="app-card overflow-hidden">
+      <div class="p-4 text-center text-white" style="background: var(--brand-gradient);">
+        <h5 class="fw-bold mb-1">欢迎使用智析简历 AI</h5>
+        <div class="small opacity-75">登录后可按账号独立保存与管理历史分析记录</div>
+      </div>
+      <div class="p-4">
+        <div class="p-2.5 rounded-3 bg-light border small d-flex justify-content-between align-items-center mb-3">
+          <span>演示账号：<code>demo</code> / <code>123456</code></span>
+          <button type="button" id="fillDemoBtn" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2">一键填充</button>
+        </div>
+        <form method="post" action="{{ url_for('web.auth_page') }}">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">用户名</label>
+            <input type="text" class="form-control" name="username" required minlength="2" placeholder="输入用户名">
+          </div>
+          <div class="mb-4">
+            <label class="form-label small fw-semibold text-secondary">密码</label>
+            <input type="password" class="form-control" name="password" required minlength="4" placeholder="输入密码">
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" name="action" value="login" class="btn btn-brand flex-grow-1 py-2">登录</button>
+            <button type="submit" name="action" value="register" class="btn btn-outline-secondary rounded-3 flex-grow-1 py-2">注册新账号</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

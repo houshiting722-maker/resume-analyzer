@@ -1,0 +1,42 @@
+[
+  {
+    "sample_id": "R01",
+    "target_job_title": "大模型应用开发实习生",
+    "expected_level": "高",
+    "ground_truth_skills": ["Python", "Flask", "SQLite", "MySQL", "Prompt", "RAG", "LangChain", "FAISS", "Git", "Pytest", "DeepSeek", "PDF解析", "Word解析", "隐私脱敏"],
+    "ground_truth_fields": {"name": "林明轩", "school": "广东理工学院", "project_name": "基于DeepSeek的智能简历分析系统", "self_evaluation": null},
+    "resume_text": "姓名：林明轩\n求职意向：大模型应用开发实习生\n手机：13812345678\n邮箱：lin@example.com\n教育背景：2024.09-2028.06 广东理工学院 人工智能 本科 GPA 3.72\n专业技能：熟练掌握 Python、Flask、SQLite、MySQL、Prompt工程、RAG、LangChain、FAISS、Git、Pytest。\n项目名称：基于DeepSeek的智能简历分析系统\n负责PDF/Word文档解析、隐私脱敏及两阶段Prompt结构化输出，JSON合法率98%，平均响应时间2.8秒。\n获奖：校级一等奖学金、CET-6。"
+  },
+  {
+    "sample_id": "R02",
+    "target_job_title": "Python 后端开发工程师（校招）",
+    "expected_level": "高",
+    "ground_truth_skills": ["Python", "Flask", "FastAPI", "MySQL", "Redis", "Docker", "Linux", "Git", "Nginx", "RESTful"],
+    "ground_truth_fields": {"name": "陈思远", "school": "华南某高校", "project_name": "在线学习平台后端微服务", "self_evaluation": null},
+    "resume_text": "姓名：陈思远\n求职意向：Python后端开发\n电话：13987654321\n教育背景：2023.09-2027.06 华南某高校 软件工程 本科\n专业技能：Python、Flask、FastAPI、MySQL、Redis、Docker、Linux、Nginx、Git、RESTful接口开发。\n项目名称：在线学习平台后端微服务\n使用FastAPI与MySQL搭建课程与用户模块，引入Redis缓存热点数据，接口P99延迟下降45%，使用Docker完成部署。\n获奖：蓝桥杯省赛二等奖。"
+  },
+  {
+    "sample_id": "R03",
+    "target_job_title": "人工智能算法实习生（CV/NLP）",
+    "expected_level": "中",
+    "ground_truth_skills": ["Python", "PyTorch", "OpenCV", "YOLO", "机器学习", "Matplotlib", "目标检测", "数据增强", "模型微调"],
+    "ground_truth_fields": {"name": "王佳琪", "school": "广东理工学院", "project_name": "工业表面缺陷检测实验", "self_evaluation": null},
+    "resume_text": "姓名：王佳琪\n求职意向：计算机视觉算法实习生\n邮箱：wangjq@test.edu.cn\n教育背景：2024.09-2028.06 广东理工学院 人工智能 本科\n专业技能：Python、PyTorch、OpenCV、YOLO目标检测、机器学习基础、Matplotlib。\n项目名称：工业表面缺陷检测实验\n基于YOLOv8在开源缺陷数据集上完成微调训练，mAP@0.5达到81.2%，负责数据增强与测试评估。\n获奖：全国大学生数学建模省三等奖。"
+  },
+  {
+    "sample_id": "R04",
+    "target_job_title": "数据分析与机器学习实习生",
+    "expected_level": "中",
+    "ground_truth_skills": ["Python", "Pandas", "NumPy", "SQL", "Scikit-learn", "Matplotlib", "Excel", "KMeans", "数据清洗", "聚类"],
+    "ground_truth_fields": {"name": "赵子涵", "school": "某大学", "project_name": "电商用户消费行为聚类分析", "self_evaluation": null},
+    "resume_text": "姓名：赵子涵\n求职意向：数据分析实习生\n教育背景：2024.09-2028.06 某大学 数据科学与大数据技术 本科\n专业技能：Python、Pandas、NumPy、SQL、Scikit-learn、Matplotlib、Excel数据透视。\n项目名称：电商用户消费行为聚类分析\n使用Pandas清洗5万条消费记录，通过K-Means将客户划分为4类价值群体并绘制可视化图表。\n获奖：院级优秀学生干部。"
+  },
+  {
+    "sample_id": "R05",
+    "target_job_title": "大模型应用开发实习生",
+    "expected_level": "低",
+    "ground_truth_skills": ["Office", "Excel", "PPT", "HTML", "CSS", "活动策划", "新媒体文案"],
+    "ground_truth_fields": {"name": "周小宇", "school": "某学院", "project_name": "校园社团招新宣传活动", "self_evaluation": null},
+    "resume_text": "姓名：周小宇\n求职意向：互联网运营/综合岗位\n联系地址：广东省广州市天河区某路18号\n教育背景：2024.09-2028.06 某学院 市场营销 本科\n专业技能：熟练使用Office办公软件、Excel、PPT，了解基础HTML和CSS网页编辑，擅长活动策划与新媒体文案。\n项目名称：校园社团招新宣传活动\n负责公众号推文撰写与线下摊位组织，新增社团成员120人。\n获奖：校优秀团员。"
+  }
+]

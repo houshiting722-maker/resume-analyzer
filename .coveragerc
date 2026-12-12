@@ -1,0 +1,9 @@
+[run]
+source = app_pkg
+core = sysmon
+omit =
+    */tests/*
+    */scripts/*
+
+[report]
+show_missing = True

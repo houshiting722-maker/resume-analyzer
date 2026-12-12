@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}岗位模板管理{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <h4 class="fw-bold mb-0">目标岗位模板库</h4>
+  <div class="small text-muted">维护常用校招与实习岗位 JD 及核心技能标签，分析简历时可一键套用</div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="app-card">
+      <div class="app-card-header fw-bold text-dark">新增目标岗位模板</div>
+      <div class="p-3 p-md-4">
+        <form id="createJobForm">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">岗位名称</label>
+            <input type="text" class="form-control" name="title" placeholder="例如：NLP 算法实习生" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">所属方向</label>
+            <input type="text" class="form-control" name="category" value="大模型与AI应用">
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">核心技能标签（逗号分隔）</label>
+            <input type="text" class="form-control" name="required_skills" placeholder="Python, PyTorch, Flask, MySQL">
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold text-secondary">岗位职责与任职要求（JD）</label>
+            <textarea class="form-control" name="jd_text" rows="5" placeholder="输入完整岗位职责与技能要求..." required></textarea>
+          </div>
+          <div id="jobFormMsg" class="alert d-none py-2 small rounded-3"></div>
+          <button type="submit" class="btn btn-brand w-100 py-2">保存岗位模板</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="app-card overflow-hidden">
+      <div class="app-card-header d-flex justify-content-between align-items-center">
+        <span class="fw-bold text-dark">已有岗位模板</span>
+        <span class="badge bg-primary-subtle text-primary rounded-pill">共 {{ jobs|length }} 个</span>
+      </div>
+      <div class="list-group list-group-flush">
+        {% for job in jobs %}
+        <div class="list-group-item p-3 p-md-4 border-bottom" id="job-item-{{ job.id }}">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <span class="badge bg-primary-subtle text-primary rounded-pill me-1">{{ job.category }}</span>
+              <strong class="text-dark">{{ job.title }}</strong>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2.5 delete-job-btn" data-id="{{ job.id }}">删除</button>
+          </div>
+          <div class="d-flex flex-wrap gap-1 my-2">
+            {% for sk in job.required_skills %}
+              <span class="skill-chip neutral">{{ sk }}</span>
+            {% endfor %}
+          </div>
+          <p class="small text-muted mb-0" style="white-space: pre-line;">{{ job.jd_text }}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}智能简历分析系统{% endblock %} · DeepSeek AI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="d-flex flex-column min-vh-100">
+  <nav class="navbar navbar-expand-lg app-navbar">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center gap-2 fw-bold text-dark" href="{{ url_for('web.index') }}">
+        <span class="brand-logo-badge">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/>
+            <line x1="16" y1="17" x2="8" y2="17"/>
+          </svg>
+        </span>
+        <span>智析简历 <span class="text-primary fw-semibold" style="font-size: 0.85rem;">AI</span></span>
+      </a>
+      <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="mainNav">
+        <ul class="navbar-nav me-auto ms-lg-3 gap-1">
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'web.index' %}active{% endif %}" href="{{ url_for('web.index') }}">智能分析</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'web.history' %}active{% endif %}" href="{{ url_for('web.history') }}">历史记录</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'web.jobs_page' %}active{% endif %}" href="{{ url_for('web.jobs_page') }}">岗位模板库</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'web.job_search_page' %}active{% endif %}" href="{{ url_for('web.job_search_page') }}">联网找岗</a>
+          </li>
+        </ul>
+        <div class="d-flex align-items-center gap-2 mt-2 mt-lg-0">
+          {% if effective_llm_mode == 'deepseek' %}
+            <span class="status-pill online">
+              <span class="status-dot"></span>
+              DeepSeek 在线 ({{ configured_model }})
+            </span>
+          {% elif effective_llm_mode == 'mock' %}
+            <span class="status-pill mock" title="当前未配置 DEEPSEEK_API_KEY 或设为 mock 模式，使用本地规则仿真演示">
+              <span class="status-dot"></span>
+              离线 Mock 演示模式
+            </span>
+          {% else %}
+            <span class="badge bg-danger rounded-pill px-3 py-2">模型未配置</span>
+          {% endif %}
+
+          {% if current_user %}
+            <div class="d-flex align-items-center gap-2 ms-2 ps-2 border-start">
+              <span class="small text-secondary fw-medium">{{ current_user.username }}</span>
+              <a href="{{ url_for('web.logout') }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">退出</a>
+            </div>
+          {% else %}
+            <a href="{{ url_for('web.auth_page') }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 ms-1">登录 / 注册</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container my-4 flex-grow-1">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div id="appMessages">
+        {% for category, msg in messages %}
+          <div class="alert alert-{{ category }} alert-dismissible fade show rounded-3 border-0 shadow-sm" role="alert">
+            {{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="bg-white border-top py-3 text-center text-muted small mt-auto">
+    <div class="container">
+      《专业系统能力实训》课程项目 · 基于大语言模型（DeepSeek）的智能简历分析系统 · PDF/Word 解析 · 隐私脱敏 · 五维匹配评估
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

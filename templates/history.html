@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}历史分析记录{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-0">历史分析记录</h4>
+    <div class="small text-muted">支持按岗位与得分筛选、导出 Markdown 报告及勾选 2–3 条记录横向对比</div>
+  </div>
+  <div class="d-flex gap-2">
+    <button id="compareBtn" class="btn btn-outline-primary btn-sm rounded-pill px-3" disabled>对比所选记录（勾选 2~3 条）</button>
+    <a href="{{ url_for('web.index') }}" class="btn btn-brand btn-sm rounded-pill px-3">+ 新建分析</a>
+  </div>
+</div>
+
+<!-- 筛选卡片 -->
+<form method="get" action="{{ url_for('web.history') }}" class="app-card p-3 mb-4">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold text-secondary mb-1">岗位关键词</label>
+      <input type="text" class="form-control form-control-sm" name="q" value="{{ keyword }}" placeholder="输入目标岗位名称关键字...">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold text-secondary mb-1">最低综合得分</label>
+      <input type="number" class="form-control form-control-sm" name="min_score" value="{{ min_score }}" min="0" max="100" placeholder="例如 70">
+    </div>
+    <div class="col-md-4 d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm rounded-3 px-4">筛选</button>
+      <a href="{{ url_for('web.history') }}" class="btn btn-outline-secondary btn-sm rounded-3 px-3">重置</a>
+    </div>
+  </div>
+</form>
+
+<!-- 横向对比面板 -->
+<div id="comparePanel" class="app-card border-primary mb-4 d-none fade-in-up">
+  <div class="app-card-header bg-primary text-white d-flex justify-content-between align-items-center py-2.5" style="border-radius: 15px 15px 0 0;">
+    <span class="fw-semibold small">历史记录横向对比</span>
+    <button type="button" class="btn-close btn-close-white btn-sm" id="closeCompareBtn"></button>
+  </div>
+  <div class="p-3 table-responsive">
+    <table class="table table-sm table-bordered table-modern mb-0 small" id="compareTable"></table>
+  </div>
+</div>
+
+<!-- 记录列表 -->
+<div class="app-card overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-modern align-middle mb-0 small">
+      <thead>
+        <tr>
+          <th style="width: 44px;">对比</th>
+          <th>ID</th>
+          <th>目标岗位</th>
+          <th>简历文件</th>
+          <th>综合得分</th>
+          <th>技能重合率</th>
+          <th>模型 / 策略</th>
+          <th>耗时</th>
+          <th>分析时间</th>
+          <th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if records %}
+          {% for rec in records %}
+          <tr id="record-row-{{ rec.id }}">
+            <td>
+              <input type="checkbox" class="form-check-input compare-check" value="{{ rec.id }}">
+            </td>
+            <td class="text-muted fw-medium">#{{ rec.id }}</td>
+            <td class="fw-bold text-dark">{{ rec.job_title }}</td>
+            <td class="text-secondary">{{ rec.resume.filename if rec.resume else '-' }}</td>
+            <td>
+              <span class="badge rounded-pill px-2.5 py-1 {% if rec.total_score >= 80 %}bg-success{% elif rec.total_score >= 65 %}bg-primary{% else %}bg-warning text-dark{% endif %}">
+                {{ rec.total_score }} 分
+              </span>
+            </td>
+            <td class="fw-medium">{{ rec.skill_overlap_label }}</td>
+            <td>
+              <span class="skill-chip neutral">{{ rec.model_name }}</span>
+              <span class="badge bg-primary-subtle text-primary rounded-pill ms-1">{{ rec.prompt_strategy }}</span>
+            </td>
+            <td class="text-muted">{{ "%.2f"|format(rec.latency_ms / 1000) }}s</td>
+            <td class="text-muted">{{ rec.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td class="text-end text-nowrap">
+              <a href="{{ url_for('web.record_detail', record_id=rec.id) }}" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2.5">详情</a>
+              <a href="{{ url_for('api.export_record_markdown', record_id=rec.id) }}" class="btn btn-sm btn-outline-success rounded-pill py-0 px-2.5">导出</a>
+              <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2.5 delete-record-btn" data-id="{{ rec.id }}">删除</button>
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="10" class="text-center py-5 text-muted">
+              暂无历史分析记录，<a href="{{ url_for('web.index') }}" class="fw-semibold text-decoration-none">立即上传简历体验 &rarr;</a>
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,353 @@
+{% extends "base.html" %}
+{% block title %}分析详情 #{{ record.id }}{% endblock %}
+
+{% block content %}
+{% set parsed = record.resume.parsed_data if record.resume else {} %}
+
+<div class="hero-strip mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+  <div>
+    <a href="{{ url_for('web.history') }}" class="text-white-50 text-decoration-none small">&larr; 返回历史记录</a>
+    <h4 class="fw-bold mb-1 mt-1">{{ record.job_title }} · 智能匹配诊断报告</h4>
+    <div class="small opacity-75">
+      文件：{{ record.resume.filename if record.resume else '-' }} ·
+      时间：{{ record.created_at.strftime('%Y-%m-%d %H:%M:%S') }} ·
+      模型：{{ record.model_name }}（{{ record.prompt_strategy }}）·
+      耗时：{{ "%.2f"|format(record.latency_ms / 1000) }}s ·
+      Token：{{ record.prompt_tokens }} / {{ record.completion_tokens }}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('web.job_search_page', record_id=record.id) }}" class="btn btn-outline-light btn-sm rounded-pill px-3">用这份简历找岗</a>
+    <a href="{{ url_for('api.export_record_markdown', record_id=record.id) }}" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold text-primary">导出 Markdown</a>
+    <a href="{{ url_for('web.index') }}" class="btn btn-outline-light btn-sm rounded-pill px-3">再测一份</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- 左侧：得分环 + 雷达图 + 提取的结构化信息 -->
+  <div class="col-lg-5">
+    <div class="app-card p-4 text-center mb-4">
+      <div class="score-ring-wrap mb-2">
+        <svg class="score-ring-svg" viewBox="0 0 148 148">
+          <circle class="score-ring-bg" cx="74" cy="74" r="60"></circle>
+          <circle class="score-ring-progress" id="detailScoreCircle" cx="74" cy="74" r="60"
+                  stroke-dasharray="377" stroke-dashoffset="377"></circle>
+        </svg>
+        <div class="score-ring-center">
+          <div class="score-ring-value">{{ record.total_score }}</div>
+          <div class="score-ring-label">综合匹配得分</div>
+        </div>
+      </div>
+      <div class="small text-secondary mb-2">
+        规则硬技能重合率：<strong class="text-dark">{{ record.skill_overlap_label }}</strong>
+      </div>
+      {% if record.resume and record.resume.privacy_masked %}
+        <span class="status-pill online mb-3">已脱敏 {{ record.resume.mask_stats.get('total', 0) }} 处隐私信息</span>
+      {% endif %}
+      <div id="detailRadarChart" style="width: 100%; height: 295px;"></div>
+    </div>
+
+    <div class="app-card">
+      <div class="app-card-header fw-bold text-dark">提取的结构化简历信息</div>
+      <div class="p-3 p-md-4 small">
+        {% set basic = parsed.get('basic_info', {}) %}
+        <div class="p-3 bg-light rounded-3 border mb-3">
+          <div class="fw-bold text-primary mb-1">基础画像</div>
+          <div><b>姓名：</b>{{ basic.get('name', '未提供') }} ｜ <b>求职意向：</b>{{ basic.get('target_role', '未明确') }}</div>
+          <div class="text-muted mt-1">经验：{{ basic.get('years_of_experience', '未提供') }} ｜ 地区：{{ basic.get('location', '未提供') }}</div>
+        </div>
+
+        <div class="mb-3">
+          <div class="fw-bold text-primary mb-2">教育经历</div>
+          {% for edu in parsed.get('education', []) %}
+            <div class="timeline-item">
+              <div class="fw-semibold">{{ edu.get('school') }} · {{ edu.get('major') }}（{{ edu.get('degree') }}）</div>
+              <div class="text-muted" style="font-size: 0.78rem;">{{ edu.get('period') }} {{ edu.get('highlights') }}</div>
+            </div>
+          {% else %}
+            <div class="text-muted">未提取到教育经历</div>
+          {% endfor %}
+        </div>
+
+        <div class="mb-3">
+          <div class="fw-bold text-primary mb-2">提取技能标签</div>
+          <div class="d-flex flex-wrap gap-1">
+            {% for sk in parsed.get('skills', []) %}
+              <span class="skill-chip neutral">{{ sk }}</span>
+            {% else %}
+              <span class="text-muted">无</span>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div>
+          <div class="fw-bold text-primary mb-2">项目与实习经历</div>
+          {% for proj in parsed.get('projects', []) %}
+            <div class="timeline-item">
+              <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
+                <div class="fw-semibold">{{ proj.get('name') }} <span class="text-muted fw-normal">{{ proj.get('role') }} {{ proj.get('period') }}</span></div>
+                <button type="button"
+                        class="btn btn-outline-primary rounded-pill btn-star-trigger js-star-rewrite-btn"
+                        data-proj-idx="{{ loop.index0 }}"
+                        data-proj-name="{{ proj.get('name', '未命名项目') }}">
+                  AI 深挖改写
+                </button>
+              </div>
+              <div class="text-muted mb-1">{{ proj.get('summary') }}</div>
+              {% if proj.get('tech_stack') %}
+                <div class="d-flex flex-wrap gap-1">
+                  {% for t in proj.get('tech_stack', []) %}
+                    <span class="skill-chip neutral">{{ t }}</span>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </div>
+          {% else %}
+            <div class="text-muted">未提取到项目经历</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右侧：匹配结论、技能芯片、优势短板与 STAR 建议 -->
+  <div class="col-lg-7">
+    <div class="app-card mb-4">
+      <div class="app-card-header fw-bold text-dark">人岗匹配评价与技能分析</div>
+      <div class="p-3 p-md-4">
+        <div class="p-3 rounded-3 mb-4 small" style="background: var(--brand-gradient-soft); border: 1px solid #dbeafe; color: #1e3a8a;">
+          <strong class="d-block mb-1">综合诊断结论</strong>
+          {{ record.evaluation_summary }}
+        </div>
+
+        <div class="row g-3 mb-4">
+          <div class="col-md-6">
+            <div class="p-3 bg-light rounded-3 border h-100">
+              <div class="fw-bold small text-success mb-2">已命中岗位技能</div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for s in record.matched_skills %}
+                  <span class="skill-chip matched">✓ {{ s }}</span>
+                {% else %}
+                  <span class="text-muted small">无明显命中</span>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="p-3 bg-light rounded-3 border h-100">
+              <div class="fw-bold small text-danger mb-2">缺失 / 薄弱技能</div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for s in record.missing_skills %}
+                  <span class="skill-chip missing">+ {{ s }}</span>
+                {% else %}
+                  <span class="text-muted small">{{ '未识别到岗位技能' if record.skill_overlap_rate is none else '暂无缺失技能' }}</span>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="insight-box strength">
+              <h6 class="fw-bold text-success small mb-2">核心竞争优势</h6>
+              <ul class="small ps-3 mb-0">
+                {% for s in record.strengths %}<li class="mb-1">{{ s }}</li>{% endfor %}
+              </ul>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="insight-box weakness">
+              <h6 class="fw-bold text-warning-emphasis small mb-2">主要短板与风险</h6>
+              <ul class="small ps-3 mb-0">
+                {% for w in record.weaknesses %}<li class="mb-1">{{ w }}</li>{% endfor %}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="app-card mb-4">
+      <div class="app-card-header fw-bold text-dark">分优先级优化建议（STAR 导向）</div>
+      <div class="p-3 p-md-4 vstack gap-3">
+        {% for sug in record.suggestions %}
+        {% set pri = sug.get('priority', '中') %}
+        <div class="suggestion-card {% if pri == '高' %}priority-high{% elif pri == '中' %}priority-mid{% endif %}">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <strong class="small text-dark">{{ sug.get('category', '综合优化') }}</strong>
+            <span class="badge rounded-pill {% if pri == '高' %}bg-danger{% elif pri == '中' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+              {{ pri }}优先级
+            </span>
+          </div>
+          <div class="small text-muted mb-1"><span class="fw-semibold text-secondary">问题定位：</span>{{ sug.get('issue') }}</div>
+          <div class="small text-dark"><span class="fw-semibold text-primary">优化行动：</span>{{ sug.get('action') }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- 定向面试押题区块 -->
+    <div class="app-card" id="interviewPrepSection">
+      <div class="app-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <div class="fw-bold text-dark">基于简历短板的定向面试押题</div>
+          <div class="text-muted" style="font-size: 0.78rem;">锚定项目细节、缺失技能与岗位场景，拒绝泛化八股文</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span id="interviewPrepCacheBadge" class="status-pill online d-none">已缓存</span>
+          <button type="button" id="toggleAllPrepAnswersBtn" class="btn btn-outline-secondary btn-sm rounded-pill px-3 d-none">
+            全部展开思路
+          </button>
+          <button type="button" id="generateInterviewPrepBtn" class="btn btn-brand btn-sm rounded-pill px-3">
+            {% if record.interview_prep %}重新生成{% else %}生成定向面试押题{% endif %}
+          </button>
+        </div>
+      </div>
+
+      <div class="p-3 p-md-4">
+        <div id="interviewPrepError" class="alert alert-danger py-2 small rounded-3 d-none mb-3"></div>
+
+        <div id="interviewPrepLoading" class="text-center py-4 d-none">
+          <div class="spinner-border text-primary mb-2" role="status" aria-hidden="true"></div>
+          <div class="small fw-semibold text-dark">正在结合简历项目与岗位短板定制面试押题...</div>
+          <div class="text-muted" style="font-size: 0.78rem;">生成结果将自动缓存到数据库，后续查看免消耗 Token</div>
+        </div>
+
+        <div id="interviewPrepEmpty" class="text-center py-4 {% if record.interview_prep %}d-none{% endif %}">
+          <div class="text-muted small mb-2">
+            尚未生成面试押题。点击上方「生成定向面试押题」，系统将针对你的项目经历与缺失技能定制 5~6 道高含金量面试题与答题框架。
+          </div>
+        </div>
+
+        <div id="interviewPrepContent" class="d-none">
+          <div id="interviewPrepStrategy" class="p-3 rounded-3 mb-3 small" style="background: var(--brand-gradient-soft); border: 1px solid #dbeafe; color: #1e3a8a;"></div>
+          <div id="interviewPrepQuestions" class="vstack gap-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 追问式 STAR 交互改写弹窗（两步式 Modal） -->
+<div class="modal fade" id="starRewriteModal" tabindex="-1" aria-labelledby="starRewriteModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+      <div class="modal-header border-bottom">
+        <div>
+          <div class="d-flex align-items-center gap-2">
+            <h5 class="modal-title fw-bold mb-0" id="starRewriteModalTitle">AI 深挖改写 · STAR 导师</h5>
+            <span id="starStepBadge" class="star-step-badge">Step 1/2 · 导师引导追问</span>
+          </div>
+          <div id="starModalProjSubtitle" class="small text-muted mt-1"></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+
+      <div class="modal-body p-4">
+        <div id="starModalError" class="alert alert-danger py-2 small rounded-3 d-none mb-3"></div>
+
+        <!-- 通用 Loading 态 -->
+        <div id="starModalLoading" class="text-center py-5 d-none">
+          <div class="spinner-border text-primary mb-2" role="status" aria-hidden="true"></div>
+          <div id="starModalLoadingText" class="small fw-semibold text-dark">AI 导师正在诊断项目经历并生成引导问题...</div>
+          <div class="text-muted mt-1" style="font-size: 0.76rem;">严守防幻觉底线，绝不编造虚假数据</div>
+        </div>
+
+        <!-- Step 1：AI 导师追问（全部选填） + 档位选择 -->
+        <div id="starStep1Pane" class="d-none">
+          <div id="starDiagnosisBox" class="p-3 rounded-3 mb-3 small" style="background: var(--brand-gradient-soft); border: 1px solid #dbeafe; color: #1e3a8a;"></div>
+
+          <div class="small text-muted mb-3">
+            以下问题<strong>全部选填</strong>，用大白话回答即可；如果没有具体数据，可直接点击右下角「没有具体数据，直接专业润色」跳过。
+          </div>
+
+          <div id="starQuestionsList" class="vstack gap-3 mb-4"></div>
+
+          <div class="star-mode-switch p-3 rounded-3 border bg-light">
+            <div class="fw-bold small text-dark mb-2">选择润色档位</div>
+            <div class="row g-2">
+              <div class="col-md-6">
+                <label class="star-mode-option d-block p-2.5 rounded-3 border bg-white h-100">
+                  <div class="form-check mb-0">
+                    <input class="form-check-input" type="radio" name="starPolishMode" id="starModeProfessional" value="professional" checked>
+                    <span class="form-check-label fw-semibold small text-dark">专业包装档 <span class="badge bg-primary-subtle text-primary rounded-pill ms-1">推荐</span></span>
+                  </div>
+                  <div class="text-muted mt-1 ps-4" style="font-size: 0.75rem;">术语升维 + 隐性工程闭环 + 痛点解决导向（不编造假数字，并附面试防穿帮提示）</div>
+                </label>
+              </div>
+              <div class="col-md-6">
+                <label class="star-mode-option d-block p-2.5 rounded-3 border bg-white h-100">
+                  <div class="form-check mb-0">
+                    <input class="form-check-input" type="radio" name="starPolishMode" id="starModeFactual" value="factual">
+                    <span class="form-check-label fw-semibold small text-dark">严谨写实档</span>
+                  </div>
+                  <div class="text-muted mt-1 ps-4" style="font-size: 0.75rem;">100% 忠于原话与你的补充回答，仅优化语病、逻辑结构与 STAR 表达</div>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2：三版本改写结果 + JD 关键词 + 面试防穿帮提示 -->
+        <div id="starStep2Pane" class="d-none">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-1" id="starKeywordsBox"></div>
+            <span id="starResultModeBadge" class="badge rounded-pill bg-primary-subtle text-primary"></span>
+          </div>
+
+          <div id="starVersionsList" class="vstack gap-3 mb-4"></div>
+
+          <div id="starWarningsBox" class="star-warning-box"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer border-top d-flex flex-wrap justify-content-between gap-2">
+        <div id="starFooterStep1" class="w-100 d-flex flex-wrap justify-content-between align-items-center gap-2 d-none">
+          <button type="button" id="starSkipPolishBtn" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+            没有具体数据，直接专业润色
+          </button>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-light btn-sm rounded-pill px-3" data-bs-dismiss="modal">取消</button>
+            <button type="button" id="starGenerateRewriteBtn" class="btn btn-brand btn-sm rounded-pill px-4">
+              生成改写文案
+            </button>
+          </div>
+        </div>
+
+        <div id="starFooterStep2" class="w-100 d-flex flex-wrap justify-content-between align-items-center gap-2 d-none">
+          <button type="button" id="starBackToStep1Btn" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+            &larr; 返回修改回答
+          </button>
+          <button type="button" class="btn btn-brand btn-sm rounded-pill px-4" data-bs-dismiss="modal">完成并关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const dims = {{ record.dim_scores | tojson }};
+    if (window.renderScoreRing) {
+      window.renderScoreRing("detailScoreCircle", {{ record.total_score }});
+    }
+    if (window.renderRadarChart) {
+      window.renderRadarChart("detailRadarChart", dims);
+    }
+    if (window.initInterviewPrep) {
+      window.initInterviewPrep({
+        recordId: {{ record.id }},
+        initialData: {{ record.interview_prep | tojson }}
+      });
+    }
+    if (window.initStarRewrite) {
+      window.initStarRewrite({
+        recordId: {{ record.id }}
+      });
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,11 @@
+﻿strategy,mode,model,sample_id,job_title,expected_level,total_score,rule_overlap_rate,skill_recall_pct,skill_precision_pct,field_accuracy_pct,privacy_masked_count,json_valid_first_try,latency_ms,tokens
+baseline,mock,deepseek-chat (mock),R01,大模型应用开发实习生,高,82.3,81.8,71.4,90.9,100,2,True,8,0
+baseline,mock,deepseek-chat (mock),R02,Python 后端开发工程师（校招）,高,80.1,75.0,100.0,100.0,75.0,1,True,3,0
+baseline,mock,deepseek-chat (mock),R03,人工智能算法实习生（CV/NLP）,中,72.9,50.0,66.7,75.0,100,1,True,3,0
+baseline,mock,deepseek-chat (mock),R04,数据分析与机器学习实习生,中,77.7,70.0,70.0,87.5,75.0,0,True,3,0
+baseline,mock,deepseek-chat (mock),R05,大模型应用开发实习生,低,62.7,0.0,42.9,100.0,75.0,1,True,3,0
+optimized,mock,deepseek-chat (mock),R01,大模型应用开发实习生,高,82.3,81.8,71.4,90.9,100,2,True,4,0
+optimized,mock,deepseek-chat (mock),R02,Python 后端开发工程师（校招）,高,80.1,75.0,100.0,100.0,75.0,1,True,3,0
+optimized,mock,deepseek-chat (mock),R03,人工智能算法实习生（CV/NLP）,中,72.9,50.0,66.7,75.0,100,1,True,3,0
+optimized,mock,deepseek-chat (mock),R04,数据分析与机器学习实习生,中,77.7,70.0,70.0,87.5,75.0,0,True,3,0
+optimized,mock,deepseek-chat (mock),R05,大模型应用开发实习生,低,62.7,0.0,42.9,100.0,75.0,1,True,4,0
