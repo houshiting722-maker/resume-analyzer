@@ -143,7 +143,7 @@ DEEPSEEK_MAX_RETRIES=2
 EXA_API_KEY=
 ```
 
-> **离线演示说明**：未配置 `DEEPSEEK_API_KEY` 或设置 `LLM_MODE=mock` 时，系统自动切换至**全链路离线 Mock 模式**，零 Token 消耗即可完整体验 SSE 流式分析、五维雷达图、定向面试押题、追问式 STAR 改写及全部自动化测试。
+> **离线演示**：提前安装 Python 依赖，在 `.env` 设置 `LLM_MODE=mock` 并启动服务。Bootstrap 5.3.3 和 ECharts 5.5.0 随项目存放在 `static/vendor/`。打开本地页面后，可断网演示 SSE 流式分析、五维雷达图、面试题生成、STAR 改写和历史记录，模型 Token 消耗为零。Exa 找岗和招聘网站跳转需要联网。
 
 ### 5.3 启动运行
 

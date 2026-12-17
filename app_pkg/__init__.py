@@ -97,8 +97,23 @@ DEFAULT_JOB_POSITIONS = [
 
 def seed_default_data() -> None:
     """初始化预置岗位模板与默认演示账号（幂等执行）。"""
-    if JobPosition.query.count() == 0:
-        for item in DEFAULT_JOB_POSITIONS:
+    preset_titles = {
+        title for (title,) in db.session.query(JobPosition.title).filter_by(is_preset=True)
+    }
+    for item in DEFAULT_JOB_POSITIONS:
+        if item["title"] in preset_titles:
+            continue
+        job = next(
+            (
+                candidate for candidate in JobPosition.query.filter_by(
+                    title=item["title"], category=item["category"], jd_text=item["jd_text"],
+                    is_preset=False, user_id=None, guest_token=None,
+                ).order_by(JobPosition.id)
+                if candidate.required_skills == item["required_skills"]
+            ),
+            None,
+        )
+        if job is None:
             job = JobPosition(
                 title=item["title"],
                 category=item["category"],
@@ -106,6 +121,7 @@ def seed_default_data() -> None:
             )
             job.required_skills = item["required_skills"]
             db.session.add(job)
+        job.is_preset = True
 
     if User.query.filter_by(username="demo").first() is None:
         demo_user = User(username="demo", role="student")
@@ -118,14 +134,26 @@ def seed_default_data() -> None:
 def ensure_schema_compatibility() -> None:
     """兼容已有 SQLite 数据库：自动补齐新增列，避免旧库启动报错。"""
     inspector = inspect(db.engine)
-    if "analysis_records" not in inspector.get_table_names():
-        return
-    columns = {col["name"] for col in inspector.get_columns("analysis_records")}
-    if "interview_prep_json" not in columns:
-        db.session.execute(
-            text("ALTER TABLE analysis_records ADD COLUMN interview_prep_json TEXT NOT NULL DEFAULT ''")
-        )
-        db.session.commit()
+    additions = {
+        "analysis_records": {"interview_prep_json": "TEXT NOT NULL DEFAULT ''"},
+        "job_positions": {
+            "is_preset": "BOOLEAN NOT NULL DEFAULT FALSE",
+            "user_id": "INTEGER REFERENCES users(id)",
+            "guest_token": "VARCHAR(64)",
+        },
+    }
+    tables = set(inspector.get_table_names())
+    for table, definitions in additions.items():
+        if table not in tables:
+            continue
+        columns = {col["name"] for col in inspector.get_columns(table)}
+        for name, definition in definitions.items():
+            if name not in columns:
+                db.session.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {definition}"))
+    if "job_positions" in tables:
+        for index in JobPosition.__table__.indexes:
+            index.create(db.session.connection(), checkfirst=True)
+    db.session.commit()
 
 
 def create_app(config_class=Config) -> Flask:

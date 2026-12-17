@@ -19,7 +19,7 @@ def main():
     app = create_app()
     with app.app_context():
         print(f"数据库初始化完成：{app.config['SQLALCHEMY_DATABASE_URI']}")
-        print(f"预置岗位模板数量：{JobPosition.query.count()}")
+        print(f"预置岗位模板数量：{JobPosition.query.filter_by(is_preset=True).count()}")
         print(f"系统用户数量：{User.query.count()}（默认演示账号：demo / 123456）")
 
 

@@ -2,8 +2,14 @@
 
 import io
 import json
+import sqlite3
 
-from app_pkg.models import AnalysisRecord, GuestRecordOwner, Resume, db
+import pytest
+from sqlalchemy.exc import SQLAlchemyError
+
+from app_pkg import DEFAULT_JOB_POSITIONS, create_app
+from app_pkg.models import AnalysisRecord, GuestRecordOwner, JobPosition, Resume, User, db
+from config import TestingConfig
 
 
 def test_health_and_pages_return_200(client):
@@ -141,6 +147,80 @@ def test_record_access_is_scoped_to_account_or_guest_session(app, client):
         assert db.session.get(Resume, resume_id) is not None
 
 
+def test_register_transfers_only_current_guest_history(app, client):
+    other_guest = app.test_client()
+    form = {"resume_text": "使用 Python 和 Flask 开发接口，负责测试与维护。", "job_id": "1"}
+    shared_record = client.post("/api/analyze", data=form).get_json()["record"]
+    own_record = client.post("/api/analyze", data=form).get_json()["record"]
+    other_record = other_guest.post("/api/analyze", data=form).get_json()["record"]
+
+    with app.app_context():
+        legacy = AnalysisRecord(resume_id=shared_record["resume_id"], job_title="旧记录", jd_text="旧岗位说明")
+        db.session.add(legacy)
+        db.session.commit()
+        legacy_id = legacy.id
+
+    response = client.post("/auth", data={
+        "action": "register", "username": "guest-to-account", "password": "local-testing-pass",
+    }, follow_redirects=True)
+    assert response.status_code == 200
+    assert "2 条分析记录" in response.get_data(as_text=True)
+
+    records = client.get("/api/records").get_json()["records"]
+    assert {record["id"] for record in records} == {shared_record["id"], own_record["id"]}
+    for original in (shared_record, own_record):
+        moved = client.get(f'/api/records/{original["id"]}').get_json()["record"]
+        assert moved["jd_text"] == original["jd_text"]
+        assert moved["total_score"] == original["total_score"]
+        assert moved["resume"]["parsed_data"] == original["resume"]["parsed_data"]
+        assert moved["user_id"] == moved["resume"]["user_id"]
+        assert moved["user_id"] is not None
+        if original["id"] == shared_record["id"]:
+            assert moved["resume_id"] != original["resume_id"]
+        else:
+            assert moved["resume_id"] == original["resume_id"]
+
+    assert [record["id"] for record in other_guest.get("/api/records").get_json()["records"]] == [other_record["id"]]
+    assert client.get(f'/api/records/{other_record["id"]}').status_code == 404
+    with app.app_context():
+        assert db.session.get(GuestRecordOwner, own_record["id"]) is None
+        assert db.session.get(GuestRecordOwner, shared_record["id"]) is None
+        assert db.session.get(GuestRecordOwner, other_record["id"]) is not None
+        legacy = db.session.get(AnalysisRecord, legacy_id)
+        assert legacy.user_id is None and legacy.resume.user_id is None
+
+    client.get("/logout")
+    assert client.get("/api/records").get_json()["records"] == []
+    client.post("/auth", data={
+        "action": "login", "username": "guest-to-account", "password": "local-testing-pass",
+    })
+    assert client.get(f'/api/records/{own_record["id"]}').status_code == 200
+
+
+def test_failed_registration_rolls_back_guest_history_transfer(app, client, monkeypatch):
+    record_id = client.post("/api/analyze", data={
+        "resume_text": "使用 Python 和 Flask 开发接口，负责测试与维护。", "job_id": "1",
+    }).get_json()["record"]["id"]
+    registration = {"action": "register", "username": "guest-registration-retry", "password": "local-testing-pass"}
+
+    def fail_commit():
+        db.session.flush()
+        raise SQLAlchemyError("simulated registration commit failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db.session, "commit", fail_commit)
+        assert client.post("/auth", data=registration).status_code == 500
+
+    with app.app_context():
+        assert User.query.filter_by(username=registration["username"]).first() is None
+        assert db.session.get(AnalysisRecord, record_id).user_id is None
+        assert db.session.get(GuestRecordOwner, record_id) is not None
+    assert client.get(f"/api/records/{record_id}").status_code == 200
+
+    assert client.post("/auth", data=registration).status_code == 302
+    assert client.get(f"/api/records/{record_id}").get_json()["record"]["user_id"] is not None
+
+
 def test_analyze_error_handling_cases(client):
     # 缺少岗位要求
     r1 = client.post("/api/analyze", data={"resume_text": "这是一份测试简历内容" * 5})
@@ -197,6 +277,88 @@ def test_jobs_crud_and_user_auth(client):
     )
     assert login.status_code == 200
     assert "demo" in login.get_data(as_text=True)
+
+
+def test_job_templates_are_read_only_presets_or_private_to_their_owner(app):
+    owner, other, guest, other_guest = (app.test_client() for _ in range(4))
+    for client, username in ((owner, "template-owner"), (other, "another-user")):
+        assert client.post("/auth", data={
+            "action": "register", "username": username, "password": "local-test-password",
+        }).status_code == 302
+
+    def create_template(browser, title, category):
+        result = browser.post("/api/jobs", json={
+            "title": title, "category": category, "jd_text": "负责 Python 后端接口开发和业务功能测试。",
+        })
+        assert result.status_code == 201
+        template = result.get_json()["job"]
+        assert template["is_preset"] is False
+        return template["id"]
+
+    def visible_templates(browser):
+        return {item["id"]: item for item in browser.get("/api/jobs").get_json()["jobs"]}
+
+    owner_job = create_template(owner, "账号个人模板", "联网找岗收藏")
+    guest_job = create_template(guest, "游客个人模板", "后端")
+    preset = next(item for item in visible_templates(owner).values() if item["is_preset"])
+    for browser, allowed in ((owner, owner_job), (other, None), (guest, guest_job), (other_guest, None)):
+        jobs = visible_templates(browser)
+        assert preset["id"] in jobs
+        assert set(jobs) & {owner_job, guest_job} == ({allowed} if allowed else set())
+        for path in ("/", "/jobs"):
+            page = browser.get(path).get_data(as_text=True)
+            assert ("账号个人模板" in page) == (allowed == owner_job)
+            assert ("游客个人模板" in page) == (allowed == guest_job)
+        assert browser.delete(f"/api/jobs/{preset['id']}").status_code == 403
+
+    page = owner.get("/jobs").get_data(as_text=True)
+    assert f'data-id="{preset["id"]}"' not in page
+    assert f'data-id="{owner_job}"' in page
+    assert other.delete(f"/api/jobs/{owner_job}").status_code == 404
+    assert other_guest.delete(f"/api/jobs/{guest_job}").status_code == 404
+
+    resume = "使用 Python 开发后端业务接口，负责接口测试与日志管理。"
+    assert other.post("/api/analyze", data={"job_id": preset["id"], "resume_text": resume}).status_code == 201
+    for endpoint in ("/api/analyze", "/api/analyze/stream"):
+        assert other.post(endpoint, data={"job_id": owner_job, "resume_text": resume}).status_code == 404
+    record = owner.post("/api/analyze", data={"job_id": owner_job, "resume_text": resume}).get_json()["record"]
+    assert owner.delete(f"/api/jobs/{owner_job}").status_code == 200
+    assert guest.delete(f"/api/jobs/{guest_job}").status_code == 200
+    saved = owner.get(f'/api/records/{record["id"]}').get_json()["record"]
+    assert saved["job_id"] is None
+    assert saved["jd_text"] == record["jd_text"]
+
+
+def test_legacy_job_migration_preserves_presets_and_hides_ownerless_templates(tmp_path):
+    database = tmp_path / "legacy.db"
+    preset = DEFAULT_JOB_POSITIONS[0]
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "CREATE TABLE job_positions (id INTEGER PRIMARY KEY, title VARCHAR(120) NOT NULL, "
+            "category VARCHAR(64) NOT NULL, jd_text TEXT NOT NULL, required_skills_json TEXT NOT NULL, "
+            "created_at DATETIME NOT NULL)"
+        )
+        for row in (
+            (7, preset["title"], preset["category"], preset["jd_text"], json.dumps(preset["required_skills"])),
+            (9, "旧私人模板", preset["category"], preset["jd_text"], "[]"),
+        ):
+            connection.execute("INSERT INTO job_positions VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)", row)
+    connection.close()
+
+    class LegacyConfig(TestingConfig):
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{database.as_posix()}"
+
+    for _ in range(2):
+        app = create_app(LegacyConfig)
+        jobs = app.test_client().get("/api/jobs").get_json()["jobs"]
+        assert len(jobs) == len(DEFAULT_JOB_POSITIONS)
+        assert all(job["is_preset"] for job in jobs)
+        assert next(job["id"] for job in jobs if job["title"] == preset["title"]) == 7
+        with app.app_context():
+            legacy = db.session.get(JobPosition, 9)
+            assert legacy.title == "旧私人模板"
+            assert not legacy.is_preset and legacy.user_id is None and legacy.guest_token is None
+            db.engine.dispose()
 
 
 def test_interview_prep_api_generate_cache_force_and_access_control(app, client):
@@ -389,6 +551,39 @@ def _parse_sse_stream(raw_text: str) -> list[tuple[str, dict]]:
         if data_lines:
             events.append((evt_name, json.loads("\n".join(data_lines))))
     return events
+
+
+@pytest.mark.parametrize("endpoint", ["/api/analyze", "/api/analyze/stream"])
+def test_analyze_uses_template_skills_only_for_unedited_jd(client, endpoint):
+    template_jd = "负责维护现有服务，参与代码评审和故障排查。\n协助同事完成日常部署。"
+    template = client.post(
+        "/api/jobs",
+        json={"title": "后端工程师", "jd_text": template_jd, "required_skills": ["Python"]},
+    ).get_json()["job"]
+    form = {
+        "job_id": str(template["id"]),
+        "resume_text": "使用 Rust 开发命令行工具，负责核心功能实现和集成测试。",
+    }
+
+    def analyze(data):
+        response = client.post(endpoint, data=data)
+        if endpoint.endswith("/stream"):
+            assert response.status_code == 200
+            return dict(_parse_sse_stream(response.get_data(as_text=True)))["done"]
+        assert response.status_code == 201
+        return response.get_json()
+
+    edited_jd = "需要熟悉 Rust，负责命令行工具的设计、开发和测试。"
+    result = analyze({**form, "jd_text": edited_jd})
+    assert result["record"]["jd_text"] == edited_jd
+    assert result["rule_match"]["jd_skills"] == ["Rust"]
+    assert result["rule_match"]["missing_skills"] == []
+    assert result["record"]["rule_skill_rate"] == 100
+
+    for data in (form, {**form, "jd_text": template_jd.replace("\n", "\r\n")}):
+        result = analyze(data)
+        assert result["rule_match"]["jd_skills"] == ["Python"]
+        assert result["rule_match"]["missing_skills"] == ["Python"]
 
 
 def test_analyze_stream_sse_events_persistence_and_errors(client, sample_docx_bytes, monkeypatch):

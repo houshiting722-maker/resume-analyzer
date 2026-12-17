@@ -20,6 +20,7 @@
   const modes = document.getElementById("jobSearchModes");
   const roleInput = document.getElementById("jobSearchRole");
   const cityInput = document.getElementById("jobSearchCity");
+  const keywordsInput = document.getElementById("jobSearchKeywords");
   const bossBtn = document.getElementById("bossZhipinBtn");
   const bossPreview = document.getElementById("bossQueryPreview");
 
@@ -49,8 +50,8 @@
     if (!bossBtn) return;
     const role = (roleInput?.value || "").trim();
     const city = (cityInput?.value || "").trim().replace(/市$/, "");
-    const rawSkills = (bossBtn.dataset.skills || "")
-      .split(",")
+    const rawSkills = (keywordsInput?.value || "")
+      .split(/[,，、;；\r\n]+/)
       .map((s) => s.trim())
       .filter(Boolean);
 
@@ -90,6 +91,7 @@
 
   roleInput?.addEventListener("input", updateBossLink);
   cityInput?.addEventListener("input", updateBossLink);
+  keywordsInput?.addEventListener("input", updateBossLink);
   updateBossLink();
 
   // 1. 简历来源切换 + 拖拽高亮
@@ -182,14 +184,15 @@
       sortSelect.addEventListener("change", () => {
         const mode = sortSelect.value;
         const sorted = [...cards].sort((a, b) => {
+          const byStatus = Number(b.dataset.open) - Number(a.dataset.open);
           const sa = Number(a.dataset.score ?? -1);
           const sb = Number(b.dataset.score ?? -1);
           const ma = Number(a.dataset.matchedCount ?? 0);
           const mb = Number(b.dataset.matchedCount ?? 0);
           if (mode === "matched") {
-            return mb - ma || sb - sa;
+            return byStatus || mb - ma || sb - sa;
           }
-          return sb - sa || mb - ma;
+          return byStatus || sb - sa || mb - ma;
         });
         sorted.forEach((card) => list.appendChild(card));
       });
@@ -264,6 +267,7 @@
 
   // 5. AJAX 提交搜索
   form.addEventListener("submit", async (event) => {
+    if (!keywordsInput) return;
     event.preventDefault();
     if (submitButton.disabled) return;
 
@@ -274,7 +278,7 @@
     submitText.textContent = "正在搜索…";
     results.setAttribute("aria-busy", "true");
     delete status.dataset.state;
-    status.textContent = "正在检索公开招聘页面并核对 JD 原文，请稍候…";
+    status.textContent = "正在检索公开招聘页面并核对岗位状态，请稍候…";
 
     try {
       const response = await fetch(form.action, { method: "POST", body: data });
@@ -296,11 +300,6 @@
         return;
       }
       results.replaceWith(updated);
-      const updatedBoss = page.getElementById("bossZhipinBtn");
-      if (updatedBoss && bossBtn) {
-        bossBtn.dataset.skills = updatedBoss.dataset.skills || bossBtn.dataset.skills;
-        updateBossLink();
-      }
       enableResultControls();
       status.textContent = "";
       updated.focus();

@@ -20,9 +20,10 @@
 import json
 import logging
 from flask import Blueprint, Response, current_app, jsonify, request, session, stream_with_context
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 
 from app_pkg.models import AnalysisRecord, GuestRecordOwner, JobPosition, Resume, db
+from app_pkg.routes.job_access import visible_job_templates
 from app_pkg.routes.record_access import ensure_guest_token, visible_records
 from app_pkg.services.document_parser import DocumentParseError, read_resume_input
 from app_pkg.services.llm_service import DeepSeekAnalyzerService, LLMServiceError
@@ -62,7 +63,7 @@ def health_check():
             "llm_mode_effective": effective_mode,
             "model": service.model,
             "stats": {
-                "jobs": JobPosition.query.count(),
+                "jobs": visible_job_templates().count(),
                 "resumes": records.with_entities(AnalysisRecord.resume_id).distinct().count(),
                 "records": records.count(),
             },
@@ -79,22 +80,27 @@ def _prepare_analyze_request():
     """校验岗位参数、解析简历文件并完成前置 PII 脱敏（同步与流式接口共用）。"""
     job_id_raw = request.form.get("job_id", "").strip()
     job_title = request.form.get("job_title", "").strip()
-    jd_text = request.form.get("jd_text", "").strip()
+    jd_text = request.form.get("jd_text", "").replace("\r\n", "\n").replace("\r", "\n").strip()
     preset_skills = []
     job_obj = None
 
     if job_id_raw:
         try:
-            job_obj = db.session.get(JobPosition, int(job_id_raw))
+            job_id = int(job_id_raw)
         except ValueError:
-            job_obj = None
+            return None, (jsonify({"ok": False, "error": "岗位模板编号无效。"}), 400)
+        if 0 < job_id <= 2**63 - 1:
+            job_obj = visible_job_templates().filter_by(id=job_id).first()
+        if job_obj is None:
+            return None, (jsonify({"ok": False, "error": "岗位模板不存在。"}), 404)
 
     if job_obj is not None:
         if not job_title:
             job_title = job_obj.title
-        if not jd_text:
-            jd_text = job_obj.jd_text
-        preset_skills = job_obj.required_skills
+        template_jd = job_obj.jd_text.replace("\r\n", "\n").replace("\r", "\n").strip()
+        jd_text = jd_text or template_jd
+        if jd_text == template_jd:
+            preset_skills = job_obj.required_skills
 
     if not jd_text or len(jd_text) < 10:
         return None, (jsonify({"ok": False, "error": "请先选择目标岗位或输入至少 10 字的岗位要求（JD）。"}), 400)
@@ -617,8 +623,8 @@ def export_record_markdown(record_id: int):
 
 @api_bp.route("/jobs", methods=["GET"])
 def list_jobs_api():
-    """获取所有预设岗位模板。"""
-    jobs = JobPosition.query.order_by(JobPosition.id.asc()).all()
+    """列出系统预置模板和当前所有者的个人模板。"""
+    jobs = visible_job_templates().order_by(JobPosition.id.asc()).all()
     return jsonify({"ok": True, "jobs": [j.to_dict() for j in jobs]})
 
 
@@ -641,7 +647,11 @@ def create_job_api():
     else:
         skills = []
 
-    job = JobPosition(title=title, category=category, jd_text=jd_text)
+    user_id = session.get("user_id")
+    job = JobPosition(
+        title=title, category=category, jd_text=jd_text, user_id=user_id,
+        guest_token=ensure_guest_token() if user_id is None else None,
+    )
     job.required_skills = skills
     db.session.add(job)
     db.session.commit()
@@ -650,10 +660,13 @@ def create_job_api():
 
 @api_bp.route("/jobs/<int:job_id>", methods=["DELETE"])
 def delete_job_api(job_id: int):
-    """删除岗位模板。"""
-    job = db.session.get(JobPosition, job_id)
+    """删除当前所有者的个人模板，保留历史报告中的 JD。"""
+    job = visible_job_templates().filter_by(id=job_id).first() if job_id <= 2**63 - 1 else None
     if job is None:
         return jsonify({"ok": False, "error": "岗位模板不存在。"}), 404
+    if job.is_preset:
+        return jsonify({"ok": False, "error": "系统预置模板不能删除。"}), 403
+    db.session.execute(update(AnalysisRecord).where(AnalysisRecord.job_id == job.id).values(job_id=None))
     db.session.delete(job)
     db.session.commit()
     return jsonify({"ok": True, "deleted_id": job_id})

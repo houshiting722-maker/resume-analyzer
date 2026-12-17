@@ -47,7 +47,7 @@ class User(db.Model):
 
 
 class JobPosition(db.Model):
-    """预设岗位模板表。"""
+    """系统预置与个人岗位模板。"""
 
     __tablename__ = "job_positions"
 
@@ -57,6 +57,9 @@ class JobPosition(db.Model):
     jd_text = db.Column(db.Text, nullable=False)
     required_skills_json = db.Column(db.Text, default="[]", nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.now, nullable=False)
+    is_preset = db.Column(db.Boolean, default=False, nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True, index=True)
+    guest_token = db.Column(db.String(64), nullable=True, index=True)
 
     @property
     def required_skills(self) -> list:
@@ -76,6 +79,7 @@ class JobPosition(db.Model):
             "category": self.category,
             "jd_text": self.jd_text,
             "required_skills": self.required_skills,
+            "is_preset": self.is_preset,
             "created_at": self.created_at.strftime("%Y-%m-%d %H:%M:%S"),
         }
 

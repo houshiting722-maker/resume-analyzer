@@ -21,6 +21,7 @@
   <div class="job-search-layout">
     <!-- 左侧：搜索条件表单 -->
     <form method="post" enctype="multipart/form-data" class="app-card job-search-form" id="jobSearchForm" aria-labelledby="jobSearchFormTitle">
+      <input type="hidden" name="step" value="{{ 'search' if keywords_ready else 'preview' }}">
       <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
         <h2 id="jobSearchFormTitle" class="mb-0">搜索条件</h2>
         {% if search_enabled %}
@@ -37,20 +38,9 @@
             <a href="{{ url_for('web.job_search_page') }}" class="small text-decoration-none">换一份简历</a>
           </div>
           <strong class="text-dark">{{ record.resume.filename }}</strong>
-          {% if record_skills %}
-            <div class="mt-2 pt-2 border-top">
-              <div class="text-muted mb-1" style="font-size: 0.74rem;">将使用以下 {{ record_skills | length }} 项提取技能检索：</div>
-              <div class="d-flex flex-wrap gap-1">
-                {% for sk in record_skills[:10] %}
-                  <span class="skill-chip neutral">{{ sk }}</span>
-                {% endfor %}
-                {% if record_skills | length > 10 %}
-                  <span class="skill-chip neutral">+{{ record_skills | length - 10 }}</span>
-                {% endif %}
-              </div>
-            </div>
-          {% endif %}
         </div>
+      {% elif keywords_ready %}
+        <a href="{{ url_for('web.job_search_page') }}" class="small text-decoration-none">换一份简历</a>
       {% else %}
         <fieldset class="job-search-inputs">
           <legend>简历来源</legend>
@@ -61,7 +51,7 @@
           <div id="jobSearchUpload" class="job-search-upload">
             <label for="jobSearchFile" class="form-label mb-1">选择或拖拽简历文件</label>
             <input type="file" class="form-control form-control-sm" name="resume_file" id="jobSearchFile" accept=".pdf,.docx,.txt" aria-describedby="jobSearchFileHelp">
-            <small id="jobSearchFileHelp">支持 PDF、DOCX、TXT（仅在本地提取技能词，不上传原文）</small>
+            <small id="jobSearchFileHelp">支持 PDF、DOCX、TXT。应用在发送搜索请求前提取技能词。</small>
           </div>
           <div id="jobSearchPaste" class="job-search-paste">
             <label for="jobSearchText" class="form-label">粘贴简历文本</label>
@@ -94,9 +84,18 @@
         </div>
       </div>
 
-      <button class="btn btn-brand job-search-submit" type="submit" {% if not search_enabled %}disabled{% endif %}>
+      {% if keywords_ready %}
+        <div class="mb-3">
+          <label for="jobSearchKeywords" class="form-label">搜索关键词</label>
+          <textarea id="jobSearchKeywords" name="keywords" class="form-control" rows="2" maxlength="400"
+                    aria-describedby="jobSearchKeywordsHelp" placeholder="例如 Docker、FastAPI、PostgreSQL">{{ keywords }}</textarea>
+          <small id="jobSearchKeywordsHelp" class="text-muted">项目技能优先。搜索前可增删或调整顺序，最多 {{ keyword_limit }} 个，用逗号或顿号分隔。留空时可按岗位方向搜索。</small>
+        </div>
+      {% endif %}
+
+      <button class="btn btn-brand job-search-submit" type="submit" {% if keywords_ready and not search_enabled %}disabled{% endif %}>
         <span class="job-search-spinner" aria-hidden="true" hidden></span>
-        <span id="jobSearchSubmitText">搜索公开岗位</span>
+        <span id="jobSearchSubmitText">{{ '搜索公开岗位' if keywords_ready else '提取搜索关键词' }}</span>
       </button>
 
       <!-- 一键带词跳转 BOSS 直聘联动区（无需 EXA Key，100% 合规外链） -->
@@ -111,7 +110,6 @@
         <a id="bossZhipinBtn"
            class="btn btn-boss w-100"
            href="{{ boss_url }}"
-           data-skills="{{ (skills or record_skills) | join(',') }}"
            target="_blank"
            rel="noopener noreferrer">
           带关键词去 BOSS 直聘看实时岗位 ↗
@@ -122,7 +120,7 @@
       </div>
 
       <div class="job-search-privacy">
-        <strong>隐私保护：</strong>联网搜索仅发送提取出的技能关键词与岗位/城市，绝不外发简历原文与个人联系方式。
+        <strong>隐私保护：</strong>联网搜索仅发送确认后的关键词、岗位方向和城市。请勿在这些字段填写联系方式。
       </div>
       {% if not search_enabled %}
         <div class="job-search-config">
@@ -138,7 +136,7 @@
         <header class="job-search-results-header">
           <div>
             <h2 id="jobSearchResultsTitle">岗位结果{% if jobs is not none %} <span id="jobSearchCount">{{ jobs | length }}</span>{% endif %}</h2>
-            {% if jobs %}<p>已自动过滤无 JD 原文的页面，默认按 JD 技能重合率降序排列</p>{% endif %}
+            {% if jobs %}<p>已过滤明确关闭、过期或下线的岗位。开放岗位优先，其次按 JD 摘录技能重合率排序。</p>{% endif %}
           </div>
           {% if jobs and jobs | length > 1 %}
             <div class="job-search-toolbar">
@@ -155,7 +153,7 @@
           <div class="app-card job-search-empty">
             <div class="job-search-symbol" aria-hidden="true"></div>
             <h3>准备好简历，开始发现匹配岗位</h3>
-            <p>{% if record %}可调整岗位方向或期望城市，点击左侧「搜索公开岗位」检索真实招聘 JD。{% else %}上传简历或粘贴文本，系统将提取技能并检索公开招聘详情页。{% endif %}</p>
+            <p>{% if keywords_ready %}确认或调整左侧关键词，再点击「搜索公开岗位」。{% else %}上传简历或粘贴文本，提取关键词后可编辑再搜索。{% endif %}</p>
             <div class="row g-2 mt-4 w-100 text-start" style="max-width: 560px;">
               <div class="col-md-4">
                 <div class="p-2.5 bg-light rounded-3 border h-100 small">
@@ -180,14 +178,14 @@
         {% elif not jobs %}
           <div class="app-card job-search-empty">
             <div class="job-search-symbol" aria-hidden="true"></div>
-            <h3>未找到可核验 JD 原文的岗位</h3>
+            <h3>未找到符合条件的公开岗位</h3>
             <p>可缩短岗位关键词、放宽城市限制，或换一组常见技术方向后重新搜索。</p>
           </div>
         {% else %}
           {% if skills %}
             <div class="job-search-profile">
-              <span class="fw-semibold text-primary">本次提取的简历技能（{{ skills | length }}）：</span>
-              <ul class="job-search-tags" aria-label="本次简历提取的技能">
+              <span class="fw-semibold text-primary">本次使用的关键词（{{ skills | length }}）</span>
+              <ul class="job-search-tags" aria-label="本次搜索关键词">
                 {% for skill in skills %}<li>{{ skill }}</li>{% endfor %}
               </ul>
             </div>
@@ -196,20 +194,26 @@
             {% for job in jobs %}
               {% set score_tier = 'high' if (job.score is not none and job.score >= 75) else ('mid' if (job.score is not none and job.score >= 45) else 'low') %}
               <article class="app-card job-search-card fade-in-up"
+                       data-open="{{ 1 if job.status == 'open' else 0 }}"
                        data-score="{{ job.score if job.score is not none else -1 }}"
                        data-matched-count="{{ job.matched | length }}">
                 <header class="job-search-card-header">
                   <div class="job-search-card-name">
                     <h3>{{ job.title }}</h3>
                     <p>{{ job.company }}{% if job.location %}<span aria-hidden="true"> · </span>{{ job.location }}{% endif %}</p>
+                    {% if job.status == 'open' %}
+                      <span class="badge bg-success-subtle text-success">原页显示开放</span>
+                    {% else %}
+                      <span class="badge bg-warning-subtle text-warning-emphasis">状态待确认</span>
+                    {% endif %}
                   </div>
                   <div class="job-search-score score-{{ score_tier }}">
                     {% if job.score is none %}
                       <span>未识别到岗位技能</span>
                     {% elif not skills %}
-                      <span>未识别到简历技能</span>
+                      <span>未提供技能关键词</span>
                     {% else %}
-                      <strong>{{ '%g' | format(job.score) }}%</strong><span>JD 技能重合</span>
+                      <strong>{{ '%g' | format(job.score) }}%</strong><span>JD 摘录技能重合</span>
                     {% endif %}
                   </div>
                 </header>
@@ -224,7 +228,7 @@
                     {% endif %}
                     {% if job.missing %}
                       <div>
-                        <dt class="text-danger fw-semibold">简历未体现</dt>
+                        <dt class="text-danger fw-semibold">关键词未覆盖</dt>
                         <dd><ul class="job-search-tags job-search-tags-missing">{% for skill in job.missing %}<li>+ {{ skill }}</li>{% endfor %}</ul></dd>
                       </div>
                     {% endif %}
